@@ -1,87 +1,96 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FiGrid, FiBook, FiUsers, FiBarChart2, FiTrendingUp, FiClock, FiPackage, FiAlertCircle } from 'react-icons/fi';
+import { FiGrid, FiBook, FiUsers, FiBarChart2, FiTrendingUp, FiClock, FiPackage, FiAlertCircle, FiRefreshCw } from 'react-icons/fi';
+import { dashboardApi } from '../../services/api';
 import '../../styles/DashboardHome.css';
 
 const DashboardHome = () => {
   const navigate = useNavigate();
+  const restaurantId = localStorage.getItem('restaurant_id');
+  const kitchenName = localStorage.getItem('kitchen_name') || 'Your Kitchen';
 
-  // Mock data - will be replaced with API calls
-  const stats = {
-    activeOrders: 24,
-    todayOrders: 156,
-    avgPrepTime: 18,
-    menuItems: 87,
-    teamMembers: 12,
-    revenue: 45780
+  const [stats, setStats] = useState(null);
+  const [recentOrders, setRecentOrders] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const fetchAll = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [statsData, ordersData, alertsData] = await Promise.all([
+        dashboardApi.getStats(restaurantId),
+        dashboardApi.getRecentOrders(restaurantId, 5),
+        dashboardApi.getAlerts(restaurantId),
+      ]);
+      setStats(statsData);
+      setRecentOrders(ordersData);
+      setAlerts(alertsData);
+    } catch (err) {
+      setError(err.message || 'Failed to load dashboard data');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const recentOrders = [
-    { id: '#2847', status: 'preparing', time: '8 min', items: 3, platform: 'Zomato' },
-    { id: '#2848', status: 'ready', time: '12 min', items: 2, platform: 'Swiggy' },
-    { id: '#2849', status: 'received', time: '2 min', items: 4, platform: 'Direct' },
-    { id: '#2850', status: 'dispatched', time: '18 min', items: 1, platform: 'Uber Eats' }
-  ];
+  useEffect(() => { fetchAll(); }, [restaurantId]);
+
+  const getStatusColor = (status) => ({
+    received: '#3B82F6', preparing: '#FF5722', ready: '#10B981', dispatched: '#8B5CF6'
+  }[status] || '#64748B');
+
+  const getAlertClass = (type) => ({ warning: 'warning', info: 'info', success: 'success' }[type] || 'info');
+
+  const formatTime = (isoString) => {
+    if (!isoString) return '';
+    const diff = Math.floor((Date.now() - new Date(isoString)) / 60000);
+    if (diff < 1) return 'just now';
+    if (diff < 60) return `${diff} min ago`;
+    return `${Math.floor(diff / 60)}h ago`;
+  };
 
   const quickActions = [
-    {
-      title: 'Order Management',
-      description: 'View and manage all orders in real-time',
-      icon: FiGrid,
-      color: '#00ADB5',
-      path: '/dashboard/orders',
-      stats: `${stats.activeOrders} active`
-    },
-    {
-      title: 'Menu Control',
-      description: 'Update menu items and pricing',
-      icon: FiBook,
-      color: '#FF5722',
-      path: '/dashboard/menu',
-      stats: `${stats.menuItems} items`
-    },
-    {
-      title: 'Team Management',
-      description: 'Manage staff and permissions',
-      icon: FiUsers,
-      color: '#00ADB5',
-      path: '/dashboard/team',
-      stats: `${stats.teamMembers} members`
-    },
-    {
-      title: 'Analytics',
-      description: 'View detailed performance metrics',
-      icon: FiBarChart2,
-      color: '#FF5722',
-      path: '/dashboard/analytics',
-      stats: 'View insights'
-    }
+    { title: 'Order Management', description: 'View and manage all orders in real-time', icon: FiGrid, color: '#00ADB5', path: '/dashboard/orders', stats: stats ? `${stats.active_orders} active` : '...' },
+    { title: 'Menu Control', description: 'Update menu items and pricing', icon: FiBook, color: '#FF5722', path: '/dashboard/menu', stats: stats ? `${stats.menu_items_count} items` : '...' },
+    { title: 'Team Management', description: 'Manage staff and permissions', icon: FiUsers, color: '#00ADB5', path: '/dashboard/team', stats: stats ? `${stats.team_members_count} members` : '...' },
+    { title: 'Analytics', description: 'View detailed performance metrics', icon: FiBarChart2, color: '#FF5722', path: '/dashboard/analytics', stats: 'View insights' },
   ];
 
-  const getStatusColor = (status) => {
-    const colors = {
-      received: '#3B82F6',
-      preparing: '#FF5722',
-      ready: '#10B981',
-      dispatched: '#8B5CF6'
-    };
-    return colors[status] || '#64748B';
-  };
+  if (loading) return (
+    <div className="dashboard-home" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '400px' }}>
+      <div style={{ textAlign: 'center', color: '#64748B' }}>
+        <FiRefreshCw style={{ width: 32, height: 32, animation: 'spin 1s linear infinite', marginBottom: 12 }} />
+        <p>Loading dashboard...</p>
+      </div>
+    </div>
+  );
+
+  if (error) return (
+    <div className="dashboard-home" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '400px' }}>
+      <div style={{ textAlign: 'center', color: '#64748B' }}>
+        <FiAlertCircle style={{ width: 32, height: 32, color: '#FF5722', marginBottom: 12 }} />
+        <p style={{ marginBottom: 16 }}>{error}</p>
+        <button onClick={fetchAll} style={{ padding: '8px 20px', background: '#00ADB5', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>Retry</button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="dashboard-home">
       <div className="dashboard-header">
         <div>
-          <h1>Welcome Back!</h1>
+          <h1>Welcome Back, {kitchenName}!</h1>
           <p>Here's what's happening with your kitchen today</p>
         </div>
         <div className="header-actions">
-          <button className="btn-secondary">
-            <FiClock />
-            <span>View Schedule</span>
+          <button className="btn-secondary" onClick={fetchAll}>
+            <FiRefreshCw />
+            <span>Refresh</span>
           </button>
           <button className="btn-primary" onClick={() => navigate('/dashboard/orders')}>
             <FiPackage />
-            <span>New Order</span>
+            <span>View Orders</span>
           </button>
         </div>
       </div>
@@ -94,10 +103,12 @@ const DashboardHome = () => {
           </div>
           <div className="stat-info">
             <span className="stat-label">Today's Orders</span>
-            <span className="stat-value">{stats.todayOrders}</span>
-            <span className="stat-change positive">
-              <FiTrendingUp /> +12% from yesterday
-            </span>
+            <span className="stat-value">{stats?.today_orders ?? '—'}</span>
+            {stats?.order_trend_percent != null && (
+              <span className="stat-change positive">
+                <FiTrendingUp /> {stats.order_trend_percent > 0 ? '+' : ''}{stats.order_trend_percent}% from yesterday
+              </span>
+            )}
           </div>
         </div>
 
@@ -107,7 +118,7 @@ const DashboardHome = () => {
           </div>
           <div className="stat-info">
             <span className="stat-label">Active Orders</span>
-            <span className="stat-value">{stats.activeOrders}</span>
+            <span className="stat-value">{stats?.active_orders ?? '—'}</span>
             <span className="stat-change neutral">In progress</span>
           </div>
         </div>
@@ -118,10 +129,12 @@ const DashboardHome = () => {
           </div>
           <div className="stat-info">
             <span className="stat-label">Avg. Prep Time</span>
-            <span className="stat-value">{stats.avgPrepTime}min</span>
-            <span className="stat-change positive">
-              <FiTrendingUp /> -2 min faster
-            </span>
+            <span className="stat-value">{stats?.avg_prep_time ?? '—'}min</span>
+            {stats?.prep_time_change != null && (
+              <span className="stat-change positive">
+                <FiTrendingUp /> {stats.prep_time_change} min faster
+              </span>
+            )}
           </div>
         </div>
 
@@ -131,10 +144,12 @@ const DashboardHome = () => {
           </div>
           <div className="stat-info">
             <span className="stat-label">Revenue Today</span>
-            <span className="stat-value">₹{stats.revenue.toLocaleString()}</span>
-            <span className="stat-change positive">
-              <FiTrendingUp /> +8% from avg
-            </span>
+            <span className="stat-value">₹{stats?.today_revenue?.toLocaleString() ?? '—'}</span>
+            {stats?.revenue_trend_percent != null && (
+              <span className="stat-change positive">
+                <FiTrendingUp /> +{stats.revenue_trend_percent}% from avg
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -147,16 +162,9 @@ const DashboardHome = () => {
 
       <div className="quick-actions-grid">
         {quickActions.map((action, index) => (
-          <div 
-            key={index}
-            className="action-card"
-            onClick={() => navigate(action.path)}
-            style={{ '--accent-color': action.color }}
-          >
+          <div key={index} className="action-card" onClick={() => navigate(action.path)} style={{ '--accent-color': action.color }}>
             <div className="action-header">
-              <div className="action-icon">
-                <action.icon />
-              </div>
+              <div className="action-icon"><action.icon /></div>
               <span className="action-stats">{action.stats}</span>
             </div>
             <h3>{action.title}</h3>
@@ -171,71 +179,50 @@ const DashboardHome = () => {
         <div className="activity-section">
           <div className="section-header">
             <h2>Recent Orders</h2>
-            <button 
-              className="view-all-btn"
-              onClick={() => navigate('/dashboard/orders')}
-            >
-              View All
-            </button>
+            <button className="view-all-btn" onClick={() => navigate('/dashboard/orders')}>View All</button>
           </div>
-          
           <div className="orders-list">
-            {recentOrders.map((order) => (
+            {recentOrders.length === 0 ? (
+              <div style={{ padding: '24px', textAlign: 'center', color: '#94A3B8' }}>
+                <FiPackage style={{ width: 24, height: 24, marginBottom: 8 }} />
+                <p>No recent orders</p>
+              </div>
+            ) : recentOrders.map((order) => (
               <div key={order.id} className="order-item">
                 <div className="order-id-section">
-                  <span className="order-id">{order.id}</span>
-                  <span 
-                    className="order-status"
-                    style={{ 
-                      background: `${getStatusColor(order.status)}20`,
-                      color: getStatusColor(order.status)
-                    }}
-                  >
+                  <span className="order-id">{order.order_number || `#${order.id}`}</span>
+                  <span className="order-status" style={{ background: `${getStatusColor(order.status)}20`, color: getStatusColor(order.status) }}>
                     {order.status}
                   </span>
                 </div>
                 <div className="order-details">
                   <span className="order-platform">{order.platform}</span>
-                  <span className="order-items">{order.items} items</span>
+                  <span className="order-items">{order.items_count} item{order.items_count !== 1 ? 's' : ''}</span>
                 </div>
-                <div className="order-time">{order.time} ago</div>
+                <div className="order-time">{formatTime(order.created_at)}</div>
               </div>
             ))}
           </div>
         </div>
 
         <div className="alerts-section">
-          <div className="section-header">
-            <h2>Alerts</h2>
-          </div>
-          
+          <div className="section-header"><h2>Alerts</h2></div>
           <div className="alerts-list">
-            <div className="alert-item warning">
-              <FiAlertCircle className="alert-icon" />
-              <div className="alert-content">
-                <h4>Low Stock Alert</h4>
-                <p>3 items running low in inventory</p>
-                <span className="alert-time">10 min ago</span>
+            {alerts.length === 0 ? (
+              <div style={{ padding: '24px', textAlign: 'center', color: '#94A3B8' }}>
+                <FiAlertCircle style={{ width: 24, height: 24, marginBottom: 8 }} />
+                <p>No alerts right now</p>
               </div>
-            </div>
-
-            <div className="alert-item info">
-              <FiAlertCircle className="alert-icon" />
-              <div className="alert-content">
-                <h4>Peak Hours Approaching</h4>
-                <p>Lunch rush starting in 30 minutes</p>
-                <span className="alert-time">Just now</span>
+            ) : alerts.map((alert, idx) => (
+              <div key={idx} className={`alert-item ${getAlertClass(alert.type)}`}>
+                <FiAlertCircle className="alert-icon" />
+                <div className="alert-content">
+                  <h4>{alert.title}</h4>
+                  <p>{alert.message}</p>
+                  <span className="alert-time">{formatTime(alert.created_at)}</span>
+                </div>
               </div>
-            </div>
-
-            <div className="alert-item success">
-              <FiAlertCircle className="alert-icon" />
-              <div className="alert-content">
-                <h4>Daily Target Achieved</h4>
-                <p>You've completed 150 orders today!</p>
-                <span className="alert-time">1 hour ago</span>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
       </div>

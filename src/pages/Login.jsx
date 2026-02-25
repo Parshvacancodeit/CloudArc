@@ -1,133 +1,77 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
+import { authApi } from '../services/api';
 import '../styles/Login.css';
 
 const Login = () => {
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
-  const [formData, setFormData] = useState({
-    email: '',
-    password: '',
-    remember: false
-  });
+  const [formData, setFormData] = useState({ email: '', password: '', remember: false });
   const [errors, setErrors] = useState({});
-  const [showSuccess, setShowSuccess] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState('');
 
-  const validateEmail = (email) => {
-    const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return regex.test(email);
-  };
+  const validateEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData({
-      ...formData,
-      [name]: type === 'checkbox' ? checked : value
-    });
-    // Clear error on input
-    if (errors[name]) {
-      setErrors({ ...errors, [name]: '' });
-    }
+    setFormData({ ...formData, [name]: type === 'checkbox' ? checked : value });
+    if (errors[name]) setErrors({ ...errors, [name]: '' });
+    if (apiError) setApiError('');
   };
 
   const handleBlur = (e) => {
     const { name, value } = e.target;
     const newErrors = { ...errors };
-
-    if (name === 'email' && !validateEmail(value)) {
-      newErrors.email = 'Please enter a valid email';
-    } else if (name === 'password' && value.trim() === '') {
-      newErrors.password = 'Password is required';
-    }
-
+    if (name === 'email' && !validateEmail(value)) newErrors.email = 'Please enter a valid email';
+    else if (name === 'password' && value.trim() === '') newErrors.password = 'Password is required';
     setErrors(newErrors);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    
     const newErrors = {};
+    if (!validateEmail(formData.email)) newErrors.email = 'Please enter a valid email';
+    if (formData.password.trim() === '') newErrors.password = 'Password is required';
+    if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
 
-    // Validate email
-    if (!validateEmail(formData.email)) {
-      newErrors.email = 'Please enter a valid email';
-    }
-
-    // Validate password
-    if (formData.password.trim() === '') {
-      newErrors.password = 'Password is required';
-    }
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
-
-    // Show success message
-    setShowSuccess(true);
-
-    // Here you would make an API call to /api/v1/auth/login
-    console.log('Login attempt:', formData);
-
-    // For demo purposes
-    setTimeout(() => {
-      alert(`Login successful! ✅\n\nEmail: ${formData.email}\nRemember me: ${formData.remember}`);
-      // navigate('/dashboard');
-    }, 1000);
-
-    /* Example API call:
-    fetch('/api/v1/auth/login', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
+    setLoading(true);
+    setApiError('');
+    try {
+      const data = await authApi.login({
         email: formData.email,
         password: formData.password,
-        remember: formData.remember
-      })
-    })
-    .then(response => response.json())
-    .then(data => {
-      if (data.success) {
-        localStorage.setItem('authToken', data.token);
-        navigate('/dashboard');
-      } else {
-        alert('Invalid credentials');
-      }
-    })
-    .catch(error => {
-      console.error('Error:', error);
-    });
-    */
-  };
+      });
 
-  const handleSocialLogin = (provider) => {
-    console.log('Social login with:', provider);
-    alert(`Social login with ${provider} coming soon!`);
+      // Store auth data — all subsequent API calls use these
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('restaurant_id', data.restaurant_id);
+      localStorage.setItem('user_name', data.user?.name || '');
+      localStorage.setItem('kitchen_name', data.restaurant?.name || '');
+
+      navigate('/dashboard');
+    } catch (err) {
+      setApiError(err.message || 'Invalid email or password. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div>
       <Navbar variant="auth" />
-
       <div className="login-container">
         {/* VISUAL SECTION */}
         <div className="visual-section">
           <div className="bg-element bg-element-1"></div>
           <div className="bg-element bg-element-2"></div>
           <div className="bg-element bg-element-3"></div>
-
           <div className="visual-content">
             <div className="visual-step">
               <div className="hero-image-container">
                 <div className="hero-image">
-                  <img 
-                    src="https://images.pexels.com/photos/5560763/pexels-photo-5560763.jpeg?auto=compress&cs=tinysrgb&w=800" 
-                    alt="Pav Bhaji - Indian Street Food" 
-                  />
-                  
+                  <img src="https://images.pexels.com/photos/5560763/pexels-photo-5560763.jpeg?auto=compress&cs=tinysrgb&w=800" alt="Kitchen" />
                   <div className="floating-badge badge-1">
                     <div className="badge-icon">
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2">
@@ -139,7 +83,6 @@ const Login = () => {
                       <div className="badge-subtitle">Live order tracking</div>
                     </div>
                   </div>
-                  
                   <div className="floating-badge badge-2">
                     <div className="badge-icon">
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2">
@@ -154,37 +97,19 @@ const Login = () => {
                   </div>
                 </div>
               </div>
-              
               <h3 className="visual-title">Welcome Back!</h3>
               <p className="visual-description">
-                Access your CloudArc dashboard and manage your cloud kitchen operations with real-time order tracking and seamless platform integration.
+                Access your CloudArc dashboard and manage your cloud kitchen operations with real-time order tracking.
               </p>
-              
               <div className="visual-features">
-                <div className="feature-pill">
-                  <div className="feature-pill-icon">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="white">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
+                {['Kanban Board', 'Analytics', 'Multi-Brand'].map(f => (
+                  <div key={f} className="feature-pill">
+                    <div className="feature-pill-icon">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="white"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    </div>
+                    {f}
                   </div>
-                  Kanban Board
-                </div>
-                <div className="feature-pill">
-                  <div className="feature-pill-icon">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="white">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  </div>
-                  Analytics
-                </div>
-                <div className="feature-pill">
-                  <div className="feature-pill-icon">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="white">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  </div>
-                  Multi-Brand
-                </div>
+                ))}
               </div>
             </div>
           </div>
@@ -198,19 +123,20 @@ const Login = () => {
               <p className="login-subtitle">Enter your credentials to access your account</p>
             </div>
 
-            {showSuccess && (
-              <div className="success-message show">
-                ✓ Login successful! Redirecting to dashboard...
+            {apiError && (
+              <div className="error-banner" style={{
+                background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px',
+                padding: '12px 16px', marginBottom: '16px', color: '#DC2626', fontSize: '14px'
+              }}>
+                ⚠ {apiError}
               </div>
             )}
 
             <form onSubmit={handleSubmit}>
               <div className="form-group">
                 <label className="form-label" htmlFor="email">Email Address</label>
-                <input 
-                  type="email" 
-                  id="email" 
-                  name="email" 
+                <input
+                  type="email" id="email" name="email"
                   className={`form-input ${errors.email ? 'error' : ''}`}
                   placeholder="you@example.com"
                   value={formData.email}
@@ -218,18 +144,15 @@ const Login = () => {
                   onBlur={handleBlur}
                   required
                 />
-                {errors.email && (
-                  <span className="error-message show">{errors.email}</span>
-                )}
+                {errors.email && <span className="error-message show">{errors.email}</span>}
               </div>
 
               <div className="form-group">
                 <label className="form-label" htmlFor="password">Password</label>
                 <div className="password-container">
-                  <input 
+                  <input
                     type={showPassword ? 'text' : 'password'}
-                    id="password" 
-                    name="password" 
+                    id="password" name="password"
                     className={`form-input ${errors.password ? 'error' : ''}`}
                     placeholder="Enter your password"
                     value={formData.password}
@@ -237,12 +160,8 @@ const Login = () => {
                     onBlur={handleBlur}
                     required
                   />
-                  <button 
-                    type="button" 
-                    className="toggle-password" 
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    <svg id="eye-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <button type="button" className="toggle-password" onClick={() => setShowPassword(!showPassword)}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       {showPassword ? (
                         <>
                           <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
@@ -257,41 +176,21 @@ const Login = () => {
                     </svg>
                   </button>
                 </div>
-                {errors.password && (
-                  <span className="error-message show">{errors.password}</span>
-                )}
+                {errors.password && <span className="error-message show">{errors.password}</span>}
               </div>
 
               <div className="form-options">
                 <div className="remember-me">
-                  <input 
-                    type="checkbox" 
-                    id="remember" 
-                    name="remember"
-                    checked={formData.remember}
-                    onChange={handleInputChange}
-                  />
+                  <input type="checkbox" id="remember" name="remember" checked={formData.remember} onChange={handleInputChange} />
                   <label htmlFor="remember">Remember me</label>
                 </div>
                 <a href="#" className="forgot-password">Forgot Password?</a>
               </div>
 
-              <button type="submit" className="btn-login">Sign In</button>
-            </form>
-
-            <div className="divider">or continue with</div>
-
-            <div className="social-login">
-              <button className="social-btn" onClick={() => handleSocialLogin('google')}>
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-                </svg>
-                Google
+              <button type="submit" className="btn-login" disabled={loading}>
+                {loading ? 'Signing in...' : 'Sign In'}
               </button>
-            </div>
+            </form>
 
             <div className="signup-link">
               Don't have an account? <Link to="/signup">Sign up</Link>
